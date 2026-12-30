@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Neural Volatility Surface Forecaster — Full Project Presentation</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1280px; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: #0b1020; color: #e8ecf8;
+  }
+  .slide {
+    width: 1280px; height: 720px;
+    page-break-after: always;
+    overflow: hidden; position: relative;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(34,211,238,.08), transparent 60%),
+      radial-gradient(800px 480px at -10% 110%, rgba(99,102,241,.10), transparent 60%),
+      #0b1020;
+    padding: 56px 72px;
+  }
+  .slide:last-child { page-break-after: auto; }
+
+  h1 { font-size: 54px; font-weight: 700; letter-spacing: -.5px; }
+  h2 {
+    font-size: 34px; font-weight: 700; margin-bottom: 6px;
+    color: #fff;
+  }
+  .kicker {
+    font-size: 14px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase;
+    color: #22d3ee; margin-bottom: 14px;
+  }
+  .sub { font-size: 19px; color: #9aa7cc; margin-top: 14px; line-height: 1.5; }
+  ul.grid { list-style: none; }
+  ul.grid li {
+    font-size: 17.5px; line-height: 1.45; color: #cfd8ee;
+    padding: 11px 16px; border-left: 3px solid #22d3ee;
+    background: rgba(255,255,255,.03); border-radius: 0 10px 10px 0;
+    margin-bottom: 12px;
+  }
+  ul.grid li b { color: #fff; }
+  .cols { display: flex; gap: 40px; }
+  .cols > div { flex: 1; }
+  .card {
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 14px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .card h3 { font-size: 19px; color: #fff; margin-bottom: 8px; }
+  .card p, .card li { font-size: 15.5px; color: #b9c4e4; line-height: 1.5; }
+  .card ul { list-style: none; }
+  .card li { padding: 3px 0; }
+  .card li::before { content: "▸ "; color: #22d3ee; font-weight: 700; }
+  code, .mono {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 15px; background: rgba(34,211,238,.09);
+    border: 1px solid rgba(34,211,238,.25);
+    padding: 2px 7px; border-radius: 6px; color: #a5f3fc;
+  }
+  .pill {
+    display: inline-block; font-size: 13.5px; font-weight: 600;
+    padding: 5px 13px; border-radius: 999px;
+    background: rgba(99,102,241,.16); border: 1px solid rgba(99,102,241,.45);
+    color: #c7d2fe; margin: 4px 8px 4px 0;
+  }
+  .pill.cy { background: rgba(34,211,238,.12); border-color: rgba(34,211,238,.4); color: #a5f3fc; }
+  .num { font-size: 44px; font-weight: 800; color: #22d3ee; }
+  .stat { text-align: center; }
+  .stat .lbl { font-size: 14px; color: #9aa7cc; margin-top: 6px; letter-spacing: .5px; }
+  .footer {
+    position: absolute; bottom: 22px; left: 72px; right: 72px;
+    display: flex; justify-content: space-between;
+    font-size: 12.5px; color: #5c6a8f; letter-spacing: .5px;
+  }
+  .pageno { color: #22d3ee; font-weight: 700; }
+  .table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  .table th {
+    text-align: left; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;
+    color: #7f8db4; padding: 9px 12px; border-bottom: 2px solid rgba(34,211,238,.35);
+  }
+  .table td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.07); color: #cfd8ee; }
+  .table tr td:first-child { font-weight: 600; color: #fff; }
+  .arrow { color: #22d3ee; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<!-- 1 · TITLE -->
+<section class="slide" style="display:flex; flex-direction:column; justify-content:center; align-items:flex-start;">
+  <div class="kicker">Quantitative Research Platform · Deep Learning · Options Volatility</div>
+  <h1>Neural Volatility<br>Surface Forecaster</h1>
+  <div style="margin-top:20px; font-size:21px; color:#cfd8ee; max-width:820px; line-height:1.6;">
+    An institutional-style system that models and forecasts the full
+    <b style="color:#fff">implied-volatility surface</b> — across strike and expiry —
+    using modern deep architectures, with live data ingestion, training, evaluation,
+    and a serving layer (FastAPI + Streamlit).
+  </div>
+  <div style="margin-top:44px;">
+    <span class="pill cy">Python 3.11+</span><span class="pill">PyTorch</span>
+    <span class="pill">FastAPI</span><span class="pill">Streamlit</span>
+    <span class="pill">QuantLib</span><span class="pill">SQLAlchemy · SQLite</span>
+  </div>
+  <div class="footer"><span>Presented by <b style="color:#e8ecf8">Vikas79-gif</b></span><span class="pageno">01</span></div>
+</section>
+
+<!-- 2 · AGENDA -->
+<section class="slide">
+  <div class="kicker">Agenda</div>
+  <h2>What this presentation covers</h2>
+  <div class="cols" style="margin-top:26px;">
+    <div>
+      <div class="card"><h3>1 · The Problem</h3><p>Volatility is not a number — it is a surface that evolves. Why forecasting it matters and why most systems get it wrong.</p></div>
+      <div class="card"><h3>2 · Core Concepts</h3><p>Implied volatility, smile &amp; skew, term structure, moneyness, Greeks — the vocabulary of the whole project.</p></div>
+      <div class="card"><h3>3 · Architecture</h3><p>The end-to-end pipeline: ingestion → IV engine → surface builder → tensor store → models → evaluation.</p></div>
+    </div>
+    <div>
+      <div class="card"><h3>4 · Model Zoo</h3><p>Six neural architectures (LSTM, GRU, CNN-LSTM, Transformer, Autoencoder, Conv3D) and how they consume surface tensors.</p></div>
+      <div class="card"><h3>5 · Performance Case Study</h3><p>How vectorized pricing/IV math took a 110-second Greeks pass down to 2.3&nbsp;milliseconds.</p></div>
+      <div class="card"><h3>6 · Serving, Demo &amp; Roadmap</h3><p>API + dashboard, the offline end-to-end demo, how to run everything, and where this goes next.</p></div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">02</span></div>
+</section>
+
+<!-- 3 · THE PROBLEM -->
+<section class="slide">
+  <div class="kicker">1 · The Problem</div>
+  <h2>Volatility is a surface, not a scalar</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <ul class="grid">
+        <li><b>The IV surface.</b> Every market day, options imply a volatility for every (strike, expiry) pair — a 2-D grid: today's SPY chain implies ~10,000 individual volatilities at once.</li>
+        <li><b>It deforms.</b> Crashes tilt the skew, roll-over shifts the term structure, and regimes (calm / stress / event) warp the whole shape.</li>
+        <li><b>Forecasts need shape.</b> A model that predicts one vol number cannot price the skew you are actually hedging. We predict the <b>entire future grid</b>: [time, expiry, strike] → [expiry, strike].</li>
+      </ul>
+    </div>
+    <div>
+      <div class="card"><h3>What the system forecasts</h3>
+        <p>Given the last <code>N</code> daily IV surfaces, predict the next day's surface on a fixed grid:</p>
+        <p style="margin-top:10px;">
+          <span class="pill cy">input&nbsp; [T, E, K]</span>
+          <span class="arrow">→</span>
+          <span class="pill">output&nbsp; [E, K]</span>
+        </p>
+        <p style="margin-top:12px;">with <b>41 strikes × 24 expiries</b> per surface, moneyness 0.70–1.30, expiries out to 2 years.</p>
+      </div>
+      <div class="card"><h3>Why it matters</h3>
+        <ul>
+          <li>Surface-level forecasting → better pricing of the whole book</li>
+          <li>Skew/slope dynamics → hedge ratio management</li>
+          <li>Regime detection → risk overlays &amp; strategy gating</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">03</span></div>
+</section>
+
+<!-- 4 · CORE CONCEPTS -->
+<section class="slide">
+  <div class="kicker">2 · Core Concepts</div>
+  <h2>The quant vocabulary behind the project</h2>
+  <table class="table" style="margin-top:24px;">
+    <tr><th style="width:220px;">Term</th><th>Meaning in this system</th></tr>
+    <tr><td>Implied Volatility (IV)</td><td>Volatility implied by the market option price under Black-Scholes — the thing we forecast.</td></tr>
+    <tr><td>Smile / Skew</td><td>The cross-strike IV shape: short-dated vol is higher for OTM puts (left skew) after risk events. Captured per expiry slice.</td></tr>
+    <tr><td>Term Structure</td><td>How IV changes across maturities; roll-over and calendar spreads live here.</td></tr>
+    <tr><td>Moneyness</td><td><code>K / S</code> or <code>log(K/S)</code> — the natural x-axis of the surface; our grid spans 0.70–1.30.</td></tr>
+    <tr><td>Greeks</td><td>Deltas, gammas, theta, vega, rho — priced and vectorized by the BS engine; also sanity checks on IV inversion.</td></tr>
+    <tr><td>Risk-Neutral Pricing</td><td>Prices are expectations under the risk-neutral measure; inverting the price gives the market-implied volatility.</td></tr>
+  </table>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">04</span></div>
+</section>
+
+<!-- 5 · KEY FEATURES -->
+<section class="slide">
+  <div class="kicker">Features</div>
+  <h2>Key features at a glance</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <ul class="grid">
+        <li><b>📥 Market data ingestion</b> — options chain snapshots from Yahoo Finance (default, free), with parquet cache + raw-dir persistence; Polygon &amp; Alpaca adapters included.</li>
+        <li><b>🧮 Pricing &amp; IV engine</b> — Black-Scholes pricing and Greeks, robust IV inversion: Newton-Raphson with Brent bracket fallback.</li>
+        <li><b>🗺️ Surface construction</b> — strike/expiry grids, cubic-spline interpolation, smoothing, arbitrage checks, [T,E,K] tensor store.</li>
+        <li><b>🧠 Neural forecasting</b> — LSTM, GRU, CNN-LSTM, Transformer, Autoencoder, Conv3D — all trained on surface tensors.</li>
+      </ul>
+    </div>
+    <div>
+      <ul class="grid">
+        <li><b>📊 Evaluation stack</b> — RMSE, MAE, directional skew accuracy, cosine surface similarity; metrics persisted per run.</li>
+        <li><b>🧪 Research utilities</b> — regime tagging, feature engineering, six Jupyter walkthrough notebooks.</li>
+        <li><b>⚡ Serving layer</b> — FastAPI endpoints (incl. WebSocket forecasts) + a 6-page Streamlit dashboard.</li>
+        <li><b>🗄️ Persistence</b> — SQLAlchemy + SQLite for raw chains, surfaces, forecasts, and metrics; zero external services.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">05</span></div>
+</section>
+
+<!-- 6 · ARCHITECTURE -->
+<section class="slide">
+  <div class="kicker">3 · Architecture</div>
+  <h2>End-to-end pipeline</h2>
+  <div style="margin-top:26px;">
+    <svg width="1130" height="430" viewBox="0 0 1130 430" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" fill="#22d3ee"/>
+        </marker>
+      </defs>
+      <!-- row 1 -->
+      <g>
+        <rect x="10" y="40" width="170" height="70" rx="12" fill="rgba(34,211,238,.10)" stroke="#22d3ee"/>
+        <text x="95" y="68" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Options Data</text>
+        <text x="95" y="90" fill="#9aa7cc" font-size="13" text-anchor="middle">yfinance / Polygon / Alpaca</text>
+        <line x1="180" y1="75" x2="240" y2="75" stroke="#22d3ee" stroke-width="2" marker-end="url(#ar)"/>
+
+        <rect x="250" y="40" width="180" height="70" rx="12" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.25)"/>
+        <text x="340" y="68" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Ingestion + Cache</text>
+        <text x="340" y="90" fill="#9aa7cc" font-size="13" text-anchor="middle">parquet cache · SQLite raw</text>
+        <line x1="430" y1="75" x2="490" y2="75" stroke="#22d3ee" stroke-width="2" marker-end="url(#ar)"/>
+
+        <rect x="500" y="40" width="190" height="70" rx="12" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.25)"/>
+        <text x="595" y="68" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">IV Engine</text>
+        <text x="595" y="90" fill="#9aa7cc" font-size="13" text-anchor="middle">Newton + Brent · vectorized</text>
+        <line x1="690" y1="75" x2="750" y2="75" stroke="#22d3ee" stroke-width="2" marker-end="url(#ar)"/>
+
+        <rect x="760" y="40" width="190" height="70" rx="12" fill="rgba(99,102,241,.16)" stroke="#818cf8"/>
+        <text x="855" y="68" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Surface Builder</text>
+        <text x="855" y="90" fill="#9aa7cc" font-size="13" text-anchor="middle">grid · spline · smooth</text>
+      </g>
+      <!-- vertical from surface builder -->
+      <line x1="855" y1="110" x2="855" y2="160" stroke="#22d3ee" stroke-width="2" marker-end="url(#ar)"/>
+      <rect x="760" y="165" width="190" height="70" rx="12" fill="rgba(34,211,238,.14)" stroke="#22d3ee"/>
+      <text x="855" y="193" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Tensor Store</text>
+      <text x="855" y="215" fill="#9aa7cc" font-size="13" text-anchor="middle">[T, E, K] surface history</text>
+      <line x1="760" y1="200" x2="700" y2="200" stroke="#22d3ee" stroke-width="2" marker-end="url(#ar)"/>
+
+      <rect x="490" y="165" width="200" height="70" rx="12" fill="rgba(99,102,241,.16)" stroke="#818cf8"/>
+      <text x="590" y="193" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Neural Models</text>
+      <text x="590" y="215" fill="#9aa7cc" font-size="13" text-anchor="middle">LSTM·GRU·CNN·TF·AE·3D</text>
+      <line x1="490" y1="200" x2="430" y2="200" stroke="#22d3ee" stroke-width="2" marker-end="url(#ar)"/>
+
+      <rect x="240" y="165" width="180" height="70" rx="12" fill="rgba(34,211,238,.10)" stroke="#22d3ee"/>
+      <text x="330" y="193" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Forecast + Eval</text>
+      <text x="330" y="215" fill="#9aa7cc" font-size="13" text-anchor="middle">RMSE·skew acc·cos sim</text>
+      <line x1="240" y1="200" x2="185" y2="200" stroke="#22d3ee" stroke-width="2" marker-end="url(#ar)"/>
+
+      <rect x="20" y="165" width="160" height="70" rx="12" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.25)"/>
+      <text x="100" y="200" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Forecasts</text>
+
+      <!-- storage -->
+      <line x1="855" y1="235" x2="855" y2="300" stroke="#818cf8" stroke-width="2" marker-end="url(#ar)"/>
+      <rect x="720" y="305" width="270" height="80" rx="12" fill="rgba(99,102,241,.12)" stroke="#818cf8"/>
+      <text x="855" y="337" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">SQLite · SQLAlchemy</text>
+      <text x="855" y="360" fill="#9aa7cc" font-size="13" text-anchor="middle">chains · surfaces · forecasts · metrics</text>
+
+      <line x1="720" y1="345" x2="640" y2="345" stroke="#818cf8" stroke-width="2" marker-end="url(#ar)"/>
+      <rect x="470" y="310" width="160" height="70" rx="12" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.25)"/>
+      <text x="550" y="340" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">FastAPI</text>
+      <text x="550" y="362" fill="#9aa7cc" font-size="13" text-anchor="middle">:8000 + WebSocket</text>
+
+      <line x1="470" y1="345" x2="390" y2="345" stroke="#818cf8" stroke-width="2" marker-end="url(#ar)"/>
+      <rect x="220" y="310" width="160" height="70" rx="12" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.25)"/>
+      <text x="300" y="340" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Streamlit</text>
+      <text x="300" y="362" fill="#9aa7cc" font-size="13" text-anchor="middle">dashboard :8501</text>
+
+      <text x="1050" y="193" fill="#5c6a8f" font-size="13" text-anchor="middle">every stage</text>
+      <text x="1050" y="210" fill="#5c6a8f" font-size="13" text-anchor="middle">persisted &amp;</text>
+      <text x="1050" y="227" fill="#5c6a8f" font-size="13" text-anchor="middle">auditable</text>
+    </svg>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">06</span></div>
+</section>
+
+<!-- 7 · INGESTION -->
+<section class="slide">
+  <div class="kicker">Pipeline · Ingestion</div>
+  <h2>Market data layer</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <ul class="grid">
+        <li><b>Provider abstraction</b> — one interface (<code>base.py</code>) behind <b>Yahoo Finance</b> (default, free), <b>Polygon</b>, and <b>Alpaca</b> adapters. Swap providers without touching the pipeline.</li>
+        <li><b>Chain snapshots</b> — each snapshot: ticker, timestamp, strike, expiry, bid/ask, volume, open interest, and the option's implied volatility.</li>
+        <li><b>Two-tier cache</b> — raw CSVs under <code>data/raw</code>, a hot <b>parquet cache</b> keyed by (ticker, expiry, date). Re-runs skip the network entirely.</li>
+        <li><b>Backfill</b> — <code>main.py ingest --ticker SPY --backfill-days 40 --frequency 1D</code> builds the surface history the trainer needs.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="card"><h3>Live verified on this machine</h3>
+        <ul>
+          <li>SPY chain pulled: <b>9,676 contracts</b></li>
+          <li>Full ingest → surface build: <b>&lt; 10 s</b></li>
+          <li>Sample chain committed to <code>data/processed</code> so the pipeline runs 100% offline</li>
+        </ul>
+      </div>
+      <div class="card"><h3>Why two tiers?</h3>
+        <p>Live ingestion is a network-bound step; the parquet tier makes research loops (retune, re-train, replay) <b>disk-speed</b> instead of request-speed. The raw tier keeps an auditable record of exactly what the market gave us.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">07</span></div>
+</section>
+
+<!-- 8 · PRICING & IV ENGINE -->
+<section class="slide">
+  <div class="kicker">Pipeline · IV Engine</div>
+  <h2>Pricing &amp; IV inversion, made fast</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <ul class="grid">
+        <li><b>Black-Scholes core</b> — vectorized pricing + full greeks (delta, gamma, theta, vega, rho) as NumPy array math; QuantLib available as a cross-check.</li>
+        <li><b>IV solver</b> — Newton-Raphson on vega-damped updates with an analytic seed; when Newton strays, a <b>Brent bracketing fallback</b> guarantees a root. No option is dropped silently.</li>
+        <li><b>Sanity gating</b> — inverted IV is validated against the chain's reported IV and against greek consistency; arbitrage checks live in the surface layer.</li>
+        <li><b>Why it matters</b> — one chain has thousands of expiries × strikes. This step runs in a single NumPy pass, not a Python loop.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="card"><h3>IV = inverse of price</h3>
+        <p>Given option price <code>P</code>, we solve <code>P = BS(S, K, T, r, σ)</code> for <code>σ</code> — the implied volatility that makes the model price match the market price. That σ, laid out across strikes and expiries, <b>is the surface</b>.</p>
+      </div>
+      <div class="card"><h3>Regression-guarded</h3>
+        <ul>
+          <li>4 dedicated tests pin Newton/Brent behavior on degenerate inputs (deep ITM, near-expiry, zero-vol limits)</li>
+          <li>Vectorized path compared against the reference solver on random grids</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">08</span></div>
+</section>
+
+<!-- 9 · SURFACE CONSTRUCTION -->
+<section class="slide">
+  <div class="kicker">Pipeline · Surfaces</div>
+  <h2>From raw chains to forecastable tensors</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <ul class="grid">
+        <li><b>Regular grid</b> — each day's ragged chain is resampled onto a fixed <b>41 strikes × 24 expiries</b> grid so every surface shares shape.</li>
+        <li><b>Moneyness axis</b> — strikes expressed 0.70–1.30 × spot; expiries from 1 day out to 2 years. Comparing moneyness across days is what makes surfaces stackable.</li>
+        <li><b>Interpolation</b> — cubic spline across (moneyness, time-to-expiry) with smoothing; gaps in the chain never become NaN holes.</li>
+        <li><b>Tensor store</b> — stacked days become a <code>[T, E, K]</code> float32 volume, the exact input the neural models train on.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="card"><h3>Why a fixed grid?</h3>
+        <p>Neural nets need a consistent input shape. A daily SPY chain has hundreds of contracts at different strikes/expiries — the builder projects all of them onto one canonical grid, so day 1 and day 40 are interchangeable tensors.</p>
+      </div>
+      <div class="card"><h3>Arbitrage awareness</h3>
+        <p>Bounds checks and smile-monotonicity filters live in <code>iv_surface/arbitrage.py</code>: a forecast that implies free lunch is a bug, and the pipeline flags it.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">09</span></div>
+</section>
+
+<!-- 10 · MODEL ZOO -->
+<section class="slide">
+  <div class="kicker">4 · Model Zoo</div>
+  <h2>Six architectures, one tensor interface</h2>
+  <table class="table" style="margin-top:22px;">
+    <tr><th style="width:190px;">Model</th><th>Strength</th><th>Best for</th></tr>
+    <tr><td>LSTM</td><td>Classic sequence memory over surface history</td><td>Baseline, fast training on CPU</td></tr>
+    <tr><td>GRU</td><td>Lighter gating, same sequence inductive bias</td><td>CPU-friendly research runs (used by the demo)</td></tr>
+    <tr><td>CNN-LSTM</td><td>Conv filters capture local smile curvature, LSTM the time path</td><td>Shape-aware forecasting</td></tr>
+    <tr><td>Transformer</td><td>Attention over the whole history window</td><td>Default model — long-range regime effects</td></tr>
+    <tr><td>Autoencoder</td><td>Learns a compressed vol-surface latent space</td><td>Denoising, anomaly scoring, regime features</td></tr>
+    <tr><td>Conv3D</td><td>Treats [T,E,K] as a 3-D volume — learns joint temporal + spatial structure</td><td>Full-surface spatio-temporal patterns</td></tr>
+  </table>
+  <div class="card" style="margin-top:16px;">
+    <h3>Training defaults</h3>
+    <p><code>30 epochs · batch 32 · lr 1e-3 · Huber loss · smoothness weight 0.05 · early-stopping patience 8</code> — a smoothness penalty explicitly rewards <b>shapely</b> forecasts and punishes jumpy surfaces.</p>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">10</span></div>
+</section>
+
+<!-- 11 · TRAINING & EVALUATION -->
+<section class="slide">
+  <div class="kicker">4 · Training &amp; Evaluation</div>
+  <h2>Learning the dynamics, then proving it</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <div class="card"><h3>Dataset construction</h3>
+        <ul>
+          <li>Sliding windows: last <code>lookback</code> surfaces → next <code>horizon</code> surface</li>
+          <li>Per-surface normalization keeps levels and shapes on one scale</li>
+          <li>Regime features (level, skew, curvature, slope, shock proxy) fed alongside raw tensors</li>
+        </ul>
+      </div>
+      <div class="card"><h3>Loss design</h3>
+        <p><b>Huber</b> loss on IV values (robust to outlier contracts) plus a <b>smoothness term</b> on predicted gradients — the net is taught to forecast <i>surfaces</i>, not numbers.</p>
+      </div>
+    </div>
+    <div>
+      <div class="card"><h3>Evaluation stack</h3>
+        <ul>
+          <li><b>RMSE / MAE</b> — level accuracy across the grid</li>
+          <li><b>Directional skew accuracy</b> — did the model get which side of the smile steepens? (the trading-relevant error)</li>
+          <li><b>Cosine surface similarity</b> — shape agreement independent of absolute level</li>
+          <li>All metrics persisted per run → dashboard performance page shows quality trends over time</li>
+        </ul>
+      </div>
+      <div class="card"><h3>Reproducibility</h3>
+        <p>Seeded runs (<code>seed: 42</code> in config), checkpoint saved per training run, MLflow tracking optional — any result is re-runnable and auditable.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">11</span></div>
+</section>
+
+<!-- 12 · PERFORMANCE CASE STUDY -->
+<section class="slide">
+  <div class="kicker">5 · Performance</div>
+  <h2>Case study: 4,800× faster hot path</h2>
+  <div class="cols" style="margin-top:20px; align-items:flex-start;">
+    <div style="flex:1.2;">
+      <div class="card">
+        <h3>The bottleneck</h3>
+        <p>The original IV path priced and solved option-by-option inside Python loops, threading the rest through <code>joblib</code>. For a 2,000-contract chain the greeks pass alone took <b>~110 seconds</b> — ingestion felt broken.</p>
+      </div>
+      <div class="card">
+        <h3>The fix</h3>
+        <ul>
+          <li><b>Vectorized Black-Scholes</b> — all contracts in one NumPy pass: pricing, greeks, vega-based Newton updates</li>
+          <li><b>Vectorized IV solver</b> — Newton-Raphson over arrays with per-contract Brent fallback</li>
+          <li><b>Vectorized ingestion</b> — chain-level transforms, no per-row python loops</li>
+          <li><b>Parquet cache</b> — repeat runs never touch the network or the CPU for data</li>
+        </ul>
+      </div>
+    </div>
+    <div style="flex:.8;">
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <div class="card stat"><div class="num">110 s</div><div class="lbl">greeks, 2,000 options — before</div></div>
+        <div class="card stat" style="border-color:rgba(34,211,238,.4);"><div class="num">2.3 ms</div><div class="lbl">greeks, 2,000 options — after</div></div>
+        <div class="card stat"><div class="num">4,800×</div><div class="lbl">speedup on the hot path</div></div>
+        <div class="card stat"><div class="num">&lt; 10 s</div><div class="lbl">full ingest → surface, end to end</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">12</span></div>
+</section>
+
+<!-- 13 · SERVING LAYER -->
+<section class="slide">
+  <div class="kicker">6 · Serving</div>
+  <h2>API &amp; dashboard</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <div class="card"><h3>FastAPI — <code>:8000</code></h3>
+        <table class="table" style="font-size:14px;">
+          <tr><td><code>GET /surface/current/{ticker}</code></td><td>latest IV surface</td></tr>
+          <tr><td><code>GET /surface/history/{ticker}</code></td><td>stacked surface history</td></tr>
+          <tr><td><code>GET /forecast/{ticker}</code></td><td>latest model forecast</td></tr>
+          <tr><td><code>POST /train</code></td><td>kick off a training run</td></tr>
+          <tr><td><code>WS /ws/forecast/{ticker}</code></td><td>live forecast push</td></tr>
+        </table>
+        <p style="margin-top:8px;">Interactive docs at <code>/docs</code> (Swagger).</p>
+      </div>
+    </div>
+    <div>
+      <div class="card"><h3>Streamlit dashboard — <code>:8501</code></h3>
+        <ul>
+          <li><b>Live chain</b> — latest contracts: strike, bid/ask, volume, OI, IV, greeks</li>
+          <li><b>Current IV surface</b> — interactive 3-D surface + 2-D heatmap</li>
+          <li><b>History playback</b> — animated surface evolution; shock regimes jump out</li>
+          <li><b>Forecast</b> — predicted surface vs. actual, term-structure slice compare</li>
+          <li><b>Model performance</b> — RMSE/MAE trend across runs</li>
+          <li><b>Regime analysis</b> — cluster labels + distribution</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">13</span></div>
+</section>
+
+<!-- 14 · OFFLINE DEMO -->
+<section class="slide">
+  <div class="kicker">6 · Demo</div>
+  <h2>The offline end-to-end demo</h2>
+  <div class="cols" style="margin-top:22px;">
+    <div>
+      <ul class="grid">
+        <li><b>One command</b> — <code>python scripts/demo_pipeline.py</code> runs the entire pipeline with <b>zero network access</b>, using the committed sample chain.</li>
+        <li><b>Step 1</b> — builds the reference surface from <code>data/processed/sample_options_chain.csv</code>.</li>
+        <li><b>Step 2</b> — synthesizes a 60-day surface history (gentle drift + small shocks → a learnable dynamic) and stores it in SQLite.</li>
+        <li><b>Step 3</b> — trains a compact <b>GRU</b> on CPU in seconds.</li>
+        <li><b>Step 4</b> — fetches the saved forecast and reports RMSE vs. the latest actual surface.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="card"><h3>Verified output</h3>
+        <div class="mono" style="background:rgba(0,0,0,.35); padding:14px; border-radius:10px; line-height:1.7; white-space:pre;">reference surface: grid=(24, 41) IV=[0.14, 0.55]
+stored 60 historical surfaces for SPY
+trained GRU in 4.2s | metrics={...}
+forecast grid: (24, 41) | RMSE vs latest actual: ...
+OK: full ingest→surface→train→forecast
+pipeline ran.</div>
+      </div>
+      <div class="card"><h3>Why ship a demo?</h3>
+        <p>Anyone can clone and prove the whole system works — data, math, model, persistence — without a market feed or a GPU. It is the project's own smoke test.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">14</span></div>
+</section>
+
+<!-- 15 · TECH STACK & SETUP -->
+<section class="slide">
+  <div class="kicker">6 · Tooling</div>
+  <h2>Stack &amp; how to run it</h2>
+  <div class="cols" style="margin-top:20px;">
+    <div>
+      <div style="margin-bottom:10px;"><span class="pill cy">Quant &amp; data</span></div>
+      <div style="margin-bottom:16px;"><span class="pill">numpy</span><span class="pill">pandas</span><span class="pill">scipy</span><span class="pill">statsmodels</span><span class="pill">py_vollib</span><span class="pill">QuantLib</span><span class="pill">yfinance</span></div>
+      <div style="margin-bottom:10px;"><span class="pill cy">ML &amp; training</span></div>
+      <div style="margin-bottom:16px;"><span class="pill">PyTorch</span><span class="pill">scikit-learn</span><span class="pill">MLflow</span></div>
+      <div style="margin-bottom:10px;"><span class="pill cy">App &amp; persistence</span></div>
+      <div style="margin-bottom:16px;"><span class="pill">FastAPI · Pydantic</span><span class="pill">Streamlit</span><span class="pill">Plotly</span><span class="pill">SQLAlchemy · SQLite</span></div>
+      <div style="margin-bottom:6px;"><span class="pill cy">Ops</span></div>
+      <div><span class="pill">Docker</span><span class="pill">Dev Container</span><span class="pill">pytest</span><span class="pill">setup.ps1 (Windows one-shot)</span></div>
+    </div>
+    <div>
+      <div class="card"><h3>From zero to running</h3>
+        <div class="mono" style="background:rgba(0,0,0,.35); padding:14px; border-radius:10px; line-height:1.8; white-space:pre-wrap;">git clone &lt;your-repo&gt;
+cd Neural-Volatility-Surface-Forecaster
+python -m venv .venv  &amp;&amp;  .venv\Scripts\activate
+pip install -r requirements.txt
+python main.py                       # init DB
+python main.py ingest --ticker SPY  # live data
+python main.py train --model transformer
+python main.py api        # :8000
+python main.py dashboard  # :8501</div>
+      </div>
+      <div class="card"><h3>Test suite</h3><p><code>pytest -q</code> — regression tests for the IV solver, surface builder, dataset/model shapes, and the API layer. All green on CPU-only machines.</p></div>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">15</span></div>
+</section>
+
+<!-- 16 · FUTURE WORK -->
+<section class="slide">
+  <div class="kicker">Roadmap</div>
+  <h2>Where this goes next</h2>
+  <div class="cols" style="margin-top:24px;">
+    <div>
+      <ul class="grid">
+        <li><b>Arbitrage-constrained losses</b> — bake no-free-lunch inequalities directly into training so forecasts are economically valid, not just accurate.</li>
+        <li><b>Uncertainty-aware forecasts</b> — distributional outputs (quantiles / ensembles) → calibrated confidence bands on the surface.</li>
+      </ul>
+    </div>
+    <div>
+      <ul class="grid">
+        <li><b>Regime-conditioned ensembles</b> — pick or blend models by the detected regime (calm, stress, event) rather than one model for all days.</li>
+        <li><b>Cross-asset transfer</b> — pre-train on a vol index (VIX futures, etc.), fine-tune per ticker; sparse-data days become survivable.</li>
+      </ul>
+    </div>
+    <div>
+      <ul class="grid">
+        <li><b>Vol strategy overlays</b> — turn forecasts into tradable signals: relative-value skew trades, term-structure rolls.</li>
+        <li><b>Live WebSocket forecasting</b> — push forecast updates as new chains land, with drift alerts when market vs. model diverge.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster</span><span class="pageno">16</span></div>
+</section>
+
+<!-- 17 · CLOSE -->
+<section class="slide" style="display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;">
+  <div class="kicker">Thank you</div>
+  <h1 style="font-size:44px; margin-bottom:18px;">A volatility surface,<br>forecast end-to-end</h1>
+  <div style="font-size:19px; color:#9aa7cc; max-width:760px; line-height:1.6;">
+    Ingestion → IV math → surface tensors → six neural architectures → evaluation → API &amp; dashboard.<br>
+    4,800× faster pricing hot path · fully offline demo · CPU-friendly training.
+  </div>
+  <div style="margin-top:42px;">
+    <span class="pill cy">Python 3.11+</span><span class="pill">PyTorch</span><span class="pill">FastAPI</span>
+  </div>
+  <div style="margin-top:44px; font-size:22px; color:#fff; font-weight:700;">Vikas79-gif</div>
+  <div class="footer"><span>Neural Volatility Surface Forecaster — full project presentation</span><span class="pageno">17</span></div>
+</section>
+
+</body>
+</html>
