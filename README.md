@@ -112,6 +112,8 @@ Neural-Volatility-Surface-Forecaster/
 
 ## 🏗️ Architecture
 
+### High-Level Data Flow
+
 ```mermaid
 flowchart LR
     A["Options Data Provider"] --> B["Ingestion + Cache"]
@@ -127,6 +129,111 @@ flowchart LR
     I --> J["FastAPI"]
     I --> K["Streamlit Dashboard"]
 ```
+
+### End-to-End Pipeline
+
+The system is organized as a strict pipeline: each stage produces a typed artifact the next stage consumes. Nothing downstream ever reads raw market data directly.
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│  1 · MARKET DATA        2 · PRICING / IV          3 · SURFACE              │
+│  ┌───────────────┐     ┌──────────────────┐    ┌───────────────────────┐    │
+│  │ yfinance      │     │ Black-Scholes    │    │ SurfaceBuilder       │    │
+│  │ Polygon /     │────▶│ vectorized       │───▶│  · 41×24 moneyness/  │    │
+│  │ Alpaca        │     │ pricing + Greeks │    │    expiry grid       │    │
+│  │ provider      │     │ IV solver:       │    │  · cubic-spline      │    │
+│  │ (abstracted   │     │  Newton-Raphson  │    │    interpolation      │    │
+│  │  base class)  │     │  + Brent fallback│    │  · smoothing +       │    │
+│  └───────────────┘     └──────────────────┘    │    arbitrage checks  │    │
+│         │                                       └──────────┬──────────┘    │
+│         ▼                                                   ▼              │
+│  ┌───────────────┐                                   ┌──────────────────┐  │
+│  │ two-tier      │  raw CSVs: data/raw/             │ [T, E, K] tensor │  │
+│  │ cache         │  hot cache: data/cached/ .parquet │ volume (float32) │  │
+│  └───────────────┘                                   └────────┬─────────┘  │
+└────────────────────────────────────────────────────────────────┼─────────────┘
+                                                               ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│  4 · TRAINING                          5 · EVALUATION                       │
+│  ┌────────────────────────────┐        ┌──────────────────────────────┐      │
+│  │ sliding windows:           │        │ RMSE / MAE (level error)     │      │
+│  │  history [T,E,K] → target  │───────▶│ directional skew accuracy    │      │
+│  │  next surface [E,K]        │        │ cosine surface similarity    │      │
+│  │ Huber loss + smoothness    │        │ metrics persisted per run    │      │
+│  │ weight, early stopping     │        └──────────────────────────────┘      │
+│  └────────────────────────────┘                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Module Responsibilities
+
+| Module | Path | Responsibility |
+|--------|------|----------------|
+| Ingestion | `src/ingestion/` | Provider abstraction (YFinance default, Polygon, Alpaca), options-chain snapshots, parquet + raw-CSV caching, backfill pipeline |
+| Pricing & IV | `src/pricing/` | Vectorized Black-Scholes pricing, Greeks (delta/gamma/theta/vega/rho), Newton-Raphson IV solver with Brent bracketing fallback, QuantLib cross-checks |
+| IV Surface | `src/iv_surface/` | Regular strike/expiry grid construction, cubic-spline interpolation, smoothing, no-arbitrage bounds, `[T,E,K]` tensor store |
+| Preprocessing | `src/preprocessing/` | Cleaning, per-surface normalization, regime tagging (level/skew/curvature/slope/shock proxies) |
+| Features | `src/features/` | Feature engineering fed alongside raw tensors into models |
+| Datasets | `src/datasets/` | PyTorch dataset building: sliding lookback/horizon windows over surface history |
+| Models | `src/models/` | Six interchangeable architectures: LSTM, GRU, CNN-LSTM, Transformer, Autoencoder, Conv3D (+ factory) |
+| Training | `src/training/` | Trainer loop, Huber + smoothness loss, early stopping, checkpointing, optional MLflow tracking |
+| Evaluation | `src/evaluation/` | RMSE/MAE, directional skew accuracy, cosine similarity, backtest utilities; metrics persisted to DB |
+| Database | `src/database/` | SQLAlchemy + SQLite: raw chains, surface snapshots, forecasts, run metrics |
+| API | `src/api/` | FastAPI app: surfaces, forecasts, `POST /train`, WebSocket forecast stream |
+| Visualization | `src/visualization/` | Plotly/matplotlib surface renderers used by dashboard + notebooks |
+| Dashboard | `dashboard/` | Streamlit: live chain, current surface, history playback, forecast compare, model performance, regime analysis |
+| CLI | `main.py` | Single entrypoint: `init`, `ingest`, `train`, `api`, `dashboard` |
+
+### Data Model
+
+```mermaid
+erDiagram
+    RAW_CHAIN ||--o{ SURFACE : "inverted via IV engine"
+    SURFACE ||--o{ SURFACE_HISTORY : "stacked over time [T,E,K]"
+    SURFACE_HISTORY ||--o{ FORECAST : "model predicts next [E,K]"
+    TRAINING_RUN ||--o{ METRIC : "RMSE / MAE / skew acc"
+    MODEL_CHECKPOINT ||--o{ FORECAST : "produces"
+```
+
+- **Surface snapshot** — fixed `24 expiries × 41 strikes` grid of IV values, tagged with ticker + timestamp + axes.
+- **Surface history** — stacked snapshots → 3-D tensor; the input to every model.
+- **Forecast** — model output grid `[E,K]` for `horizon` days ahead, stored with its run metrics.
+- **Run record** — hyperparameters, checkpoint path, and metric set, kept for the dashboard's performance trends.
+
+### Serving Layer
+
+```mermaid
+flowchart TB
+    DB["SQLite (SQLAlchemy)"]
+    subgraph API["FastAPI :8000"]
+        E1["GET /surface/current/{ticker}"]
+        E2["GET /surface/history/{ticker}"]
+        E3["GET /forecast/{ticker}"]
+        E4["POST /train"]
+        E5["WS /ws/forecast/{ticker}"]
+    end
+    subgraph UI["Streamlit :8501"]
+        P1["Live chain"]
+        P2["Current IV surface"]
+        P3["History playback"]
+        P4["Forecast compare"]
+        P5["Model performance"]
+        P6["Regime analysis"]
+    end
+    DB --- API
+    DB --- UI
+```
+
+- **FastAPI** serves programmatic access + a WebSocket stream for live forecast pushes; Swagger at `/docs`.
+- **Streamlit** reads the same database for its six pages; both services are stateless w.r.t. the DB and can run anywhere it lives (SQLite file or `DATABASE_URL`).
+
+### Design Decisions
+
+1. **Vectorized math core** — all pricing/IV/Greeks are NumPy array passes over the whole chain (no per-contract Python loops), keeping a 10k-contract ingest under 10 s.
+2. **Fixed surface grid** — canonical moneyness/expiry axes make any two days' surfaces interchangeable tensors, which is what makes sequence models work across time.
+3. **Provider & model abstractions** — swap market data vendors or neural architectures via config without touching the pipeline.
+4. **Persistence-first** — every stage writes to SQLite, so training, evaluation, and the dashboard all consume auditable artifacts instead of in-memory state.
+5. **Offline-reproducible** — a committed sample chain + `scripts/demo_pipeline.py` run the full ingest → surface → train → forecast path with zero network access.
 
 ---
 
